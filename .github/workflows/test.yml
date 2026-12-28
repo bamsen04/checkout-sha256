@@ -1,0 +1,11 @@
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: bamsen04/checkout-sha256@v1
+
+      - run: git log -1
