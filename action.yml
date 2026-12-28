@@ -1,0 +1,64 @@
+name: Checkout SHA-256
+description: Checks out a repo, detecting SHA-1 or SHA-256 automatically
+
+inputs:
+  repository:
+    description: Repo to check out, as owner/name
+    default: ${{ github.repository }}
+  ref:
+    description: Branch, tag or full ref. Empty means the ref that triggered the workflow
+    default: ""
+  path:
+    description: Folder to clone into (must be empty)
+    default: "."
+  fetch-depth:
+    description: Number of commits to fetch. 0 means all history
+    default: "1"
+  token:
+    description: Token used to clone
+    default: ${{ github.token }}
+
+outputs:
+  commit:
+    description: The commit that was checked out
+    value: ${{ steps.checkout.outputs.commit }}
+  object-format:
+    description: sha1 or sha256
+    value: ${{ steps.checkout.outputs.object-format }}
+
+runs:
+  using: composite
+  steps:
+    - id: checkout
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ inputs.repository }}
+        REF: ${{ inputs.ref }}
+        TARGET: ${{ inputs.path }}
+        FETCH_DEPTH: ${{ inputs.fetch-depth }}
+      run: |
+        set -euo pipefail
+
+        auth=(-c credential.helper= -c 'credential.helper=!gh auth git-credential')
+
+        depth=()
+        if [ "$FETCH_DEPTH" != "0" ]; then
+          depth=(--depth "$FETCH_DEPTH")
+        fi
+
+        if [ -z "$REF" ]; then
+          if [ "$REPO" = "$GITHUB_REPOSITORY" ]; then
+            REF="$GITHUB_REF"
+          else
+            REF="HEAD"
+          fi
+        fi
+
+        git "${auth[@]}" clone --no-checkout "${depth[@]}" -- "$GITHUB_SERVER_URL/$REPO.git" "$TARGET"
+        cd -- "$TARGET"
+        git "${auth[@]}" fetch "${depth[@]}" origin "$REF"
+        git checkout --detach FETCH_HEAD
+
+        echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        echo "object-format=$(git rev-parse --show-object-format)" >> "$GITHUB_OUTPUT"
